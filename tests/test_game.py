@@ -31,15 +31,22 @@ class PlatformerTests(unittest.TestCase):
     def tearDownClass(cls):
         pygame.quit()
 
-    def test_game_has_three_playable_level_specs(self):
-        self.assertEqual(len(LEVELS), 3)
-        for spec in LEVELS:
+    def test_game_has_three_adventure_levels_and_a_boss_level(self):
+        self.assertEqual(len(LEVELS), 4)
+        for spec in LEVELS[:-1]:
             level = Level(spec)
             self.assertGreaterEqual(spec.goal_x, 0)
             self.assertTrue(level.platforms)
             self.assertTrue(level.coins)
             self.assertTrue(level.enemies)
             self.assertTrue(level.shooters)
+            self.assertIsNone(level.boss)
+
+        boss_level = Level(LEVELS[-1])
+        self.assertTrue(boss_level.platforms)
+        self.assertIsNotNone(boss_level.boss)
+        self.assertFalse(boss_level.enemies)
+        self.assertFalse(boss_level.shooters)
 
     def test_collected_coins_persist_when_enemies_reset(self):
         level = Level(LEVELS[0])
@@ -179,6 +186,45 @@ class PlatformerTests(unittest.TestCase):
         self.assertEqual(len(shooter.projectiles), 1)
         self.assertGreater(shooter.projectiles[0].vx, 0)
         self.assertGreater(shooter.projectiles[0].vy, 0)
+
+    def test_spider_boss_loses_one_leg_per_stomp(self):
+        boss = Level(LEVELS[-1]).boss
+        if boss is None:
+            self.fail("The final level must contain the spider boss.")
+
+        for remaining_legs in range(boss.LEG_COUNT - 1, 0, -1):
+            self.assertFalse(boss.take_hit())
+            self.assertEqual(boss.legs_remaining, remaining_legs)
+
+        self.assertTrue(boss.take_hit())
+        self.assertFalse(boss.alive)
+        self.assertEqual(boss.legs_remaining, 0)
+
+    def test_final_goal_unlocks_only_after_spider_boss_is_defeated(self):
+        game = Game()
+        try:
+            game.start()
+            game.level_index = len(LEVELS) - 1
+            game.level = Level(LEVELS[-1])
+            game.player.x = float(game.level.goal.x)
+            game.player.y = float(game.level.goal.top - Player.HEIGHT)
+            game.player.rect.topleft = (game.level.goal.x, game.level.goal.top - Player.HEIGHT)
+            game.player.on_ground = True
+
+            game._update(1 / 60)
+
+            self.assertEqual(game.state, "playing")
+            self.assertEqual(game.level_index, len(LEVELS) - 1)
+            boss = game.level.boss
+            if boss is None:
+                self.fail("The final level must contain the spider boss.")
+            boss.alive = False
+
+            game._update(1 / 60)
+
+            self.assertEqual(game.state, "win")
+        finally:
+            game.audio.stop()
 
     def test_stomped_turret_stays_destroyed_while_player_bounces(self):
         game = Game()

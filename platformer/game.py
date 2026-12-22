@@ -102,12 +102,31 @@ class Game:
                         level_restarted = True
                         break
 
+        if not level_restarted and self.level.boss is not None:
+            boss = self.level.boss
+            if boss.update(dt, self.player.rect.center):
+                self.audio.play("shoot")
+            if boss.alive and self.player.rect.colliderect(boss.rect):
+                if self.player.vy > 0 and self.player.previous_bottom <= boss.rect.top + 12:
+                    boss.take_hit()
+                    self.player.vy = -10.5
+                    self.audio.play("stomp")
+                elif not self.player.is_invulnerable:
+                    level_restarted = self._take_damage(boss.rect.centerx)
+            if (
+                boss.alive
+                and not self.player.is_invulnerable
+                and any(self.player.rect.colliderect(projectile.rect) for projectile in boss.projectiles)
+            ):
+                level_restarted = self._take_damage(boss.rect.centerx)
+
         if not level_restarted and self.player.rect.top > SCREEN_HEIGHT + 100:
             level_restarted = self._take_damage(self.player.rect.centerx, force=True)
             if not level_restarted:
                 self.player.respawn_at_safe_position()
             level_restarted = True
-        if not level_restarted and self.player.rect.colliderect(self.level.goal):
+        boss_defeated = self.level.boss is None or not self.level.boss.alive
+        if not level_restarted and boss_defeated and self.player.rect.colliderect(self.level.goal):
             self._next_level()
         target_camera = self.player.rect.centerx - SCREEN_WIDTH * 0.42
         self.camera_x = max(0.0, min(target_camera, self.level.spec.width - SCREEN_WIDTH))
@@ -136,20 +155,24 @@ class Game:
         self.level.background.draw(self.screen, self.camera_x, self.elapsed)
         for platform in self.level.platforms:
             platform.draw(self.screen, self.camera_x)
-        self.level.draw_goal(self.screen, self.camera_x)
+        boss_defeated = self.level.boss is None or not self.level.boss.alive
+        self.level.draw_goal(self.screen, self.camera_x, unlocked=boss_defeated)
         for coin in self.level.coins:
             coin.draw(self.screen, self.camera_x)
         for enemy in self.level.enemies:
             enemy.draw(self.screen, self.camera_x)
         for shooter in self.level.shooters:
             shooter.draw(self.screen, self.camera_x)
+        if self.level.boss is not None:
+            self.level.boss.draw(self.screen, self.camera_x)
         self.player.draw(self.screen, self.camera_x)
         self._draw_hud()
+        self._draw_boss_hud()
         if self.state == "menu":
-            self._draw_overlay("LITTLE STAR", "A tiny adventure across three worlds", "Press ENTER to play")
+            self._draw_overlay("LITTLE STAR", "A tiny adventure across four worlds", "Press ENTER to play")
             self._text("MOVE  A / D or arrows     JUMP  SPACE / W / UP", SCREEN_WIDTH // 2, 385, self.small_font, (240, 248, 255), centered=True)
         elif self.state == "win":
-            self._draw_overlay("YOU DID IT!", f"All three worlds cleared  |  Coins: {self.score}", "Press ENTER to play again")
+            self._draw_overlay("YOU DID IT!", f"All {len(LEVELS)} worlds cleared  |  Coins: {self.score}", "Press ENTER to play again")
         pygame.display.flip()
 
     def _draw_hud(self) -> None:
@@ -169,6 +192,31 @@ class Game:
             )
             color = (255, 105, 122) if index < self.health else (89, 99, 119)
             pygame.draw.polygon(self.screen, color, heart)
+
+    def _draw_boss_hud(self) -> None:
+        boss = self.level.boss
+        if boss is None or not boss.alive:
+            return
+        panel = pygame.Rect(622, 18, 318, 62)
+        pygame.draw.rect(self.screen, (25, 44, 70), panel, border_radius=16)
+        pygame.draw.rect(self.screen, (255, 255, 255), panel, 2, border_radius=16)
+        self._text(
+            f"SPIDER BOSS   LEGS {boss.legs_remaining}/{boss.LEG_COUNT}",
+            640,
+            25,
+            self.small_font,
+            (255, 239, 255),
+        )
+        bar = pygame.Rect(640, 55, 282, 12)
+        pygame.draw.rect(self.screen, (69, 54, 91), bar, border_radius=6)
+        fill_width = round(bar.width * boss.legs_remaining / boss.LEG_COUNT)
+        if fill_width:
+            pygame.draw.rect(
+                self.screen,
+                (219, 120, 222),
+                (bar.x, bar.y, fill_width, bar.height),
+                border_radius=6,
+            )
 
     def _draw_overlay(self, title: str, subtitle: str, prompt: str) -> None:
         veil = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)

@@ -92,14 +92,22 @@ class Enemy:
 class Projectile:
     SPEED = 4.8
 
-    def __init__(self, x: float, y: float, target: tuple[int, int]) -> None:
+    def __init__(
+        self,
+        x: float,
+        y: float,
+        target: tuple[int, int],
+        speed: float = SPEED,
+        color: tuple[int, int, int] = (255, 129, 76),
+    ) -> None:
         self.x = x
         self.y = y
+        self.color = color
         dx = target[0] - x
         dy = target[1] - y
         distance = max(1.0, math.hypot(dx, dy))
-        self.vx = dx / distance * self.SPEED
-        self.vy = dy / distance * self.SPEED
+        self.vx = dx / distance * speed
+        self.vy = dy / distance * speed
 
     @property
     def rect(self) -> pygame.Rect:
@@ -113,8 +121,9 @@ class Projectile:
     def draw(self, surface: pygame.Surface, camera_x: float) -> None:
         center = (round(self.x - camera_x), round(self.y))
         trail = (round(center[0] - self.vx * 4), round(center[1] - self.vy * 4))
-        pygame.draw.line(surface, (255, 129, 76), trail, center, 6)
-        pygame.draw.circle(surface, (255, 236, 153), center, 4)
+        core = tuple(min(255, channel + 80) for channel in self.color)
+        pygame.draw.line(surface, self.color, trail, center, 6)
+        pygame.draw.circle(surface, core, center, 4)
 
 
 class ShootingEnemy:
@@ -188,6 +197,104 @@ class ShootingEnemy:
         pygame.draw.ellipse(surface, (117, 137, 190), (x + 4, self.y + 3, self.WIDTH - 8, 27))
         pygame.draw.circle(surface, (255, 224, 155), (center[0], center[1] - 1), 7)
         pygame.draw.circle(surface, (47, 57, 91), (center[0] + round(self.aim[0] * 3), center[1] - 1), 3)
+
+
+class SpiderBoss:
+    WIDTH = 154
+    LEG_COUNT = 8
+    FIRE_INTERVAL = 1.65
+
+    def __init__(self, x: int, y: int, patrol_left: int, patrol_right: int, world_width: int) -> None:
+        self.start_x = float(x)
+        self.x = float(x)
+        self.y = y
+        self.patrol_left = patrol_left
+        self.patrol_right = patrol_right
+        self.world_width = world_width
+        self.direction = -1
+        self.speed = 0.9
+        self.legs_remaining = self.LEG_COUNT
+        self.alive = True
+        self.cooldown = 1.2
+        self.flash = 0.0
+        self.projectiles: list[Projectile] = []
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(round(self.x + 13), self.y + 22, self.WIDTH - 26, 72)
+
+    def update(self, dt: float, target: tuple[int, int]) -> bool:
+        if not self.alive:
+            return False
+        self.x += self.direction * self.speed * dt * FPS
+        if self.x < self.patrol_left or self.x + self.WIDTH > self.patrol_right:
+            self.direction *= -1
+            self.x = max(self.patrol_left, min(self.x, self.patrol_right - self.WIDTH))
+
+        self.cooldown -= dt
+        self.flash = max(0.0, self.flash - dt)
+        fired = self.cooldown <= 0 and abs(target[0] - self.rect.centerx) <= 760
+        if fired:
+            muzzle = (self.rect.centerx + self.direction * 48, self.rect.centery + 8)
+            self.projectiles.append(
+                Projectile(muzzle[0], muzzle[1], target, speed=3.7, color=(168, 113, 224))
+            )
+            self.cooldown = self.FIRE_INTERVAL
+            self.flash = 0.16
+
+        self.projectiles = [
+            projectile
+            for projectile in self.projectiles
+            if projectile.update(dt, self.world_width)
+        ]
+        return fired
+
+    def take_hit(self) -> bool:
+        if not self.alive:
+            return False
+        self.legs_remaining -= 1
+        self.flash = 0.2
+        if self.legs_remaining == 0:
+            self.alive = False
+            self.projectiles.clear()
+            return True
+        return False
+
+    def reset(self) -> None:
+        self.x = self.start_x
+        self.direction = -1
+        self.legs_remaining = self.LEG_COUNT
+        self.alive = True
+        self.cooldown = 1.2
+        self.flash = 0.0
+        self.projectiles.clear()
+
+    def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        if not self.alive:
+            return
+        for projectile in self.projectiles:
+            projectile.draw(surface, camera_x)
+
+        x = round(self.x - camera_x)
+        center_x = x + self.WIDTH // 2
+        for index in range(self.legs_remaining):
+            row, side_index = divmod(index, 2)
+            side = -1 if side_index == 0 else 1
+            hip = (center_x + side * 42, self.y + 42 + row * 7)
+            knee = (center_x + side * (70 + row * 9), self.y + 25 + row * 18)
+            foot = (center_x + side * (72 + row * 18), self.y + 112)
+            pygame.draw.lines(surface, (54, 43, 79), False, (hip, knee, foot), 9)
+            pygame.draw.lines(surface, (143, 104, 180), False, (hip, knee, foot), 3)
+            pygame.draw.circle(surface, (225, 192, 231), knee, 5)
+
+        body_color = (255, 171, 105) if self.flash > 0 else (115, 77, 150)
+        pygame.draw.ellipse(surface, (48, 39, 72), (x + 18, self.y + 26, 120, 77))
+        pygame.draw.ellipse(surface, body_color, (x + 22, self.y + 20, 112, 73))
+        pygame.draw.ellipse(surface, (153, 111, 191), (x + 43, self.y + 28, 70, 37))
+        pygame.draw.circle(surface, (255, 231, 164), (center_x - 17, self.y + 54), 8)
+        pygame.draw.circle(surface, (255, 231, 164), (center_x + 17, self.y + 54), 8)
+        pygame.draw.circle(surface, (53, 39, 78), (center_x - 17, self.y + 55), 3)
+        pygame.draw.circle(surface, (53, 39, 78), (center_x + 17, self.y + 55), 3)
 
 
 class Player:
