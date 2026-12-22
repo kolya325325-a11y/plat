@@ -205,28 +205,60 @@ class Player:
         self.facing = 1
         self.anim_time = 0.0
         self.previous_bottom = self.rect.bottom
+        self.last_safe_position = (self.x, self.y)
+        self.invulnerability_time = 0.0
+        self.knockback_velocity = 0.0
+        self.knockback_time = 0.0
 
     def reset(self) -> None:
         self.x, self.y = map(float, self.spawn)
         self.vx = self.vy = 0.0
         self.rect.topleft = self.spawn
         self.on_ground = False
+        self.last_safe_position = (self.x, self.y)
+        self.invulnerability_time = 0.0
+        self.knockback_velocity = 0.0
+        self.knockback_time = 0.0
+
+    @property
+    def is_invulnerable(self) -> bool:
+        return self.invulnerability_time > 0
+
+    def take_damage(self, knockback_direction: int) -> None:
+        self.invulnerability_time = 1.2
+        self.knockback_velocity = knockback_direction * 5.5
+        self.knockback_time = 0.18
+        self.vy = -8.5
+        self.on_ground = False
+
+    def respawn_at_safe_position(self) -> None:
+        self.x, self.y = self.last_safe_position
+        self.rect.topleft = (round(self.x), round(self.y))
+        self.vx = self.vy = 0.0
+        self.on_ground = False
+        self.invulnerability_time = 1.2
+        self.knockback_velocity = 0.0
+        self.knockback_time = 0.0
+        self.previous_bottom = self.rect.bottom
 
     def update(self, keys: pygame.key.ScancodeWrapper, platforms: list[Platform], dt: float) -> None:
         self.previous_bottom = self.rect.bottom
+        self.invulnerability_time = max(0.0, self.invulnerability_time - dt)
+        self.knockback_time = max(0.0, self.knockback_time - dt)
         horizontal = int(keys[pygame.K_RIGHT] or keys[pygame.K_d]) - int(keys[pygame.K_LEFT] or keys[pygame.K_a])
         self.vx = horizontal * 4.2
+        horizontal_velocity = self.knockback_velocity if self.knockback_time > 0 else self.vx
         if (keys[pygame.K_SPACE] or keys[pygame.K_UP] or keys[pygame.K_w]) and self.on_ground:
             self.vy = -13.4
             self.on_ground = False
 
-        self.x += self.vx * dt * FPS
+        self.x += horizontal_velocity * dt * FPS
         self.rect.x = round(self.x)
         for platform in platforms:
             if self.rect.colliderect(platform.rect):
-                if self.vx > 0:
+                if horizontal_velocity > 0:
                     self.rect.right = platform.rect.left
-                elif self.vx < 0:
+                elif horizontal_velocity < 0:
                     self.rect.left = platform.rect.right
                 self.x = float(self.rect.x)
 
@@ -244,10 +276,22 @@ class Player:
                 self.y = float(self.rect.y)
                 self.vy = 0.0
 
+        if self.on_ground:
+            for platform in platforms:
+                overlaps_platform = self.rect.right > platform.rect.left and self.rect.left < platform.rect.right
+                if self.rect.bottom == platform.rect.top and overlaps_platform:
+                    safe_x = max(
+                        platform.rect.left + 12,
+                        min(self.x, platform.rect.right - self.WIDTH - 12),
+                    )
+                    self.last_safe_position = (float(safe_x), self.y)
+                    break
         if horizontal:
             self.anim_time += dt * 13
 
     def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        if self.is_invulnerable and int(self.invulnerability_time * 12) % 2 == 0:
+            return
         x = self.rect.x - round(camera_x)
         y = self.rect.y
         step = round(math.sin(self.anim_time) * 3) if self.on_ground and abs(self.vx) > 0 else 0

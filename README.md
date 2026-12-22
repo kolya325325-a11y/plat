@@ -21,6 +21,8 @@ All visuals are drawn at runtime; no image, sound, or font assets are required.
 
 Music and sound effects are synthesized at startup, so no audio assets are required. Press **M** to mute or restore them.
 
+The player has three health points. Hits cause brief knockback and invulnerability; falling returns the player to the last safe platform. The current level restarts with full health only after all three points are lost.
+
 ## Project structure
 
 - `main.py` — application entry point

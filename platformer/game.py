@@ -10,6 +10,8 @@ from platformer.level_data import LEVELS
 
 
 class Game:
+    MAX_HEALTH = 3
+
     def __init__(self) -> None:
         pygame.mixer.pre_init(frequency=AudioManager.SAMPLE_RATE, size=-16, channels=2, buffer=512)
         pygame.init()
@@ -27,6 +29,7 @@ class Game:
         self.elapsed = 0.0
         self.state = "menu"
         self.score = 0
+        self.health = self.MAX_HEALTH
 
     def start(self) -> None:
         self.level_index = 0
@@ -34,6 +37,7 @@ class Game:
         self.player.reset()
         self.camera_x = 0.0
         self.score = 0
+        self.health = self.MAX_HEALTH
         self.state = "playing"
 
     def _next_level(self) -> None:
@@ -62,7 +66,7 @@ class Game:
                 coin.collected = True
                 self.score += 1
                 self.audio.play("coin")
-        respawned = False
+        level_restarted = False
         for enemy in self.level.enemies:
             enemy.update(dt)
             if enemy.alive and self.player.rect.colliderect(enemy.rect):
@@ -70,12 +74,12 @@ class Game:
                     enemy.alive = False
                     self.player.vy = -8.5
                     self.audio.play("stomp")
-                else:
-                    self._respawn_player()
-                    respawned = True
-                    break
+                elif not self.player.is_invulnerable:
+                    if self._take_damage(enemy.rect.centerx):
+                        level_restarted = True
+                        break
 
-        if not respawned:
+        if not level_restarted:
             for shooter in self.level.shooters:
                 if shooter.update(dt, self.player.rect.center, self.level.spec.width):
                     self.audio.play("shoot")
@@ -85,31 +89,48 @@ class Game:
                         shooter.projectiles.clear()
                         self.player.vy = -8.5
                         self.audio.play("stomp")
-                    else:
-                        self._respawn_player()
-                        respawned = True
-                        break
-                if shooter.alive and any(
-                    self.player.rect.colliderect(projectile.rect)
-                    for projectile in shooter.projectiles
+                    elif not self.player.is_invulnerable:
+                        if self._take_damage(shooter.rect.centerx):
+                            level_restarted = True
+                            break
+                if (
+                    shooter.alive
+                    and not self.player.is_invulnerable
+                    and any(self.player.rect.colliderect(projectile.rect) for projectile in shooter.projectiles)
                 ):
-                    self._respawn_player()
-                    respawned = True
-                    break
+                    if self._take_damage(shooter.rect.centerx):
+                        level_restarted = True
+                        break
 
-        if not respawned and self.player.rect.top > SCREEN_HEIGHT + 100:
-            self._respawn_player()
-            respawned = True
-        if not respawned and self.player.rect.colliderect(self.level.goal):
+        if not level_restarted and self.player.rect.top > SCREEN_HEIGHT + 100:
+            level_restarted = self._take_damage(self.player.rect.centerx, force=True)
+            if not level_restarted:
+                self.player.respawn_at_safe_position()
+            level_restarted = True
+        if not level_restarted and self.player.rect.colliderect(self.level.goal):
             self._next_level()
         target_camera = self.player.rect.centerx - SCREEN_WIDTH * 0.42
         self.camera_x = max(0.0, min(target_camera, self.level.spec.width - SCREEN_WIDTH))
 
-    def _respawn_player(self) -> None:
-        self.player.reset()
-        self.level.reset_enemies()
-        self.camera_x = 0.0
+    def _take_damage(self, source_x: float, force: bool = False) -> bool:
+        if self.player.is_invulnerable and not force:
+            return False
+        knockback_direction = -1 if source_x > self.player.rect.centerx else 1
+        self.health -= 1
+        self.player.take_damage(knockback_direction)
         self.audio.play("hurt")
+        if self.health == 0:
+            self._restart_level()
+            return True
+        return False
+
+    def _restart_level(self) -> None:
+        collected_coins = sum(coin.collected for coin in self.level.coins)
+        self.score = max(0, self.score - collected_coins)
+        self.level = Level(LEVELS[self.level_index])
+        self.player = Player(70, 400)
+        self.health = self.MAX_HEALTH
+        self.camera_x = 0.0
 
     def _draw(self) -> None:
         self.level.background.draw(self.screen, self.camera_x, self.elapsed)
@@ -138,6 +159,16 @@ class Game:
         label = f"WORLD {world_number}/{len(LEVELS)}   {self.level.spec.name}"
         self._text(label, 36, 28, self.small_font, (255, 255, 255))
         self._text(f"COINS  {self.score}", 36, 49, self.small_font, (255, 221, 108))
+        self._text("HP", 206, 49, self.small_font, (255, 255, 255))
+        for index in range(self.MAX_HEALTH):
+            x = 235 + index * 22
+            heart = (
+                (x + 7, 64), (x, 57), (x, 54), (x + 2, 51),
+                (x + 5, 51), (x + 7, 54), (x + 9, 51),
+                (x + 12, 51), (x + 14, 54), (x + 14, 57),
+            )
+            color = (255, 105, 122) if index < self.health else (89, 99, 119)
+            pygame.draw.polygon(self.screen, color, heart)
 
     def _draw_overlay(self, title: str, subtitle: str, prompt: str) -> None:
         veil = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
@@ -174,9 +205,7 @@ class Game:
                     elif event.key == pygame.K_RETURN and self.state in ("menu", "win"):
                         self.start()
                     elif event.key == pygame.K_r and self.state == "playing":
-                        self.level.reset_enemies()
-                        self.player.reset()
-                        self.camera_x = 0.0
+                        self._restart_level()
             self._update(dt)
             self._draw()
         self.audio.stop()

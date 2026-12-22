@@ -60,6 +60,74 @@ class PlatformerTests(unittest.TestCase):
 
         self.assertTrue(player.on_ground)
         self.assertEqual(player.rect.bottom, platform.rect.top)
+        self.assertEqual(player.last_safe_position, (player.x, player.y))
+
+    def test_level_restarts_only_after_three_hits(self):
+        game = Game()
+        try:
+            game.start()
+            current_level = game.level
+            game.level.coins[0].collected = True
+            game.score = 3
+
+            self.assertFalse(game._take_damage(200))
+            self.assertEqual(game.health, 2)
+            self.assertIs(game.level, current_level)
+            self.assertTrue(game.level.coins[0].collected)
+
+            game._take_damage(200)
+            self.assertEqual(game.health, 2)
+            game.player.invulnerability_time = 0
+            game._take_damage(200)
+            self.assertEqual(game.health, 1)
+            game.player.invulnerability_time = 0
+            restarted = game._take_damage(200)
+
+            self.assertTrue(restarted)
+            self.assertIsNot(game.level, current_level)
+            self.assertEqual(game.health, game.MAX_HEALTH)
+            self.assertEqual(game.score, 2)
+            self.assertFalse(game.level.coins[0].collected)
+        finally:
+            game.audio.stop()
+
+    def test_fall_costs_health_and_returns_to_last_safe_position(self):
+        game = Game()
+        try:
+            game.start()
+            current_level = game.level
+            enemy = game.level.enemies[0]
+            enemy.alive = False
+            game.player.last_safe_position = (100.0, 422.0)
+            game.player.x = 100.0
+            game.player.y = 700.0
+            game.player.rect.topleft = (100, 700)
+
+            game._update(1 / 60)
+
+            self.assertEqual(game.health, 2)
+            self.assertIs(game.level, current_level)
+            self.assertFalse(enemy.alive)
+            self.assertEqual(game.player.rect.topleft, (100, 422))
+            self.assertTrue(game.player.is_invulnerable)
+        finally:
+            game.audio.stop()
+
+    def test_walking_enemies_patrol_and_turn_at_their_limits(self):
+        for spec in LEVELS:
+            for x, y, left, right in spec.enemies:
+                enemy = Enemy(x, y, left, right)
+                self.assertLessEqual(left, x)
+                self.assertLess(x + enemy.rect.width, right)
+
+                enemy.update(1 / 60)
+                self.assertGreater(enemy.x, x)
+
+                enemy.x = float(right - enemy.rect.width)
+                enemy.direction = 1
+                enemy.update(1 / 60)
+                self.assertEqual(enemy.direction, -1)
+                self.assertEqual(enemy.x + enemy.rect.width, right)
 
     def test_coin_and_enemy_have_expected_collision_rectangles(self):
         self.assertEqual(Coin(50, 60).rect.center, (50, 60))
