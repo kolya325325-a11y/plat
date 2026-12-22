@@ -19,6 +19,8 @@ python main.py
 
 All visuals are drawn at runtime; no image, sound, or font assets are required.
 
+Music and sound effects are synthesized at startup, so no audio assets are required. Press **M** to mute or restore them.
+
 ## Project structure
 
 - `main.py` — application entry point
@@ -27,4 +29,5 @@ All visuals are drawn at runtime; no image, sound, or font assets are required.
 - `platformer/level.py` — level objects and goal flag
 - `platformer/level_data.py` — immutable definitions for the three worlds
 - `platformer/background.py` — sky, clouds, and parallax hills
+- `platformer/audio.py` — synthesized background music and sound effects
 - `platformer/config.py` — shared display and physics settings

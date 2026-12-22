@@ -2,6 +2,7 @@ import sys
 
 import pygame
 
+from platformer.audio import AudioManager
 from platformer.config import Color, FPS, SCREEN_HEIGHT, SCREEN_WIDTH
 from platformer.entities import Player
 from platformer.level import Level
@@ -10,7 +11,9 @@ from platformer.level_data import LEVELS
 
 class Game:
     def __init__(self) -> None:
+        pygame.mixer.pre_init(frequency=AudioManager.SAMPLE_RATE, size=-16, channels=2, buffer=512)
         pygame.init()
+        self.audio = AudioManager()
         pygame.display.set_caption("Little Star: A Pygame Platformer")
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.clock = pygame.time.Clock()
@@ -37,7 +40,9 @@ class Game:
         self.level_index += 1
         if self.level_index == len(LEVELS):
             self.state = "win"
+            self.audio.play("victory")
             return
+        self.audio.play("level")
         self.level = Level(LEVELS[self.level_index])
         self.player = Player(70, 400)
         self.camera_x = 0.0
@@ -47,27 +52,34 @@ class Game:
         if self.state != "playing":
             return
         keys = pygame.key.get_pressed()
+        was_on_ground = self.player.on_ground
         self.player.update(keys, self.level.platforms, dt)
+        if was_on_ground and self.player.vy < 0:
+            self.audio.play("jump")
         for coin in self.level.coins:
             coin.update(dt)
             if not coin.collected and self.player.rect.colliderect(coin.rect):
                 coin.collected = True
                 self.score += 1
+                self.audio.play("coin")
         for enemy in self.level.enemies:
             enemy.update(dt)
             if enemy.alive and self.player.rect.colliderect(enemy.rect):
                 if self.player.vy > 0 and self.player.previous_bottom <= enemy.rect.top + 12:
                     enemy.alive = False
                     self.player.vy = -8.5
+                    self.audio.play("stomp")
                 else:
                     self.player.reset()
                     self.level.reset_enemies()
                     self.camera_x = 0.0
+                    self.audio.play("hurt")
                     break
         if self.player.rect.top > SCREEN_HEIGHT + 100:
             self.player.reset()
             self.level.reset_enemies()
             self.camera_x = 0.0
+            self.audio.play("hurt")
         if self.player.rect.colliderect(self.level.goal):
             self._next_level()
         target_camera = self.player.rect.centerx - SCREEN_WIDTH * 0.42
@@ -129,6 +141,8 @@ class Game:
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         running = False
+                    elif event.key == pygame.K_m:
+                        self.audio.toggle_mute()
                     elif event.key == pygame.K_RETURN and self.state in ("menu", "win"):
                         self.start()
                     elif event.key == pygame.K_r and self.state == "playing":
@@ -137,5 +151,6 @@ class Game:
                         self.camera_x = 0.0
             self._update(dt)
             self._draw()
+        self.audio.stop()
         pygame.quit()
         sys.exit()
