@@ -9,6 +9,31 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+## Build a Windows executable
+
+Build on Windows using Python 3.10 or newer. The generated executable includes Python, Pygame, and the game, so Python does not need to be installed on the computer that runs it.
+
+1. Open Command Prompt or PowerShell in the project folder.
+2. Install the build dependencies:
+
+   ```bash
+   python -m pip install -r requirements-build.txt
+   ```
+
+3. Run the build script:
+
+   ```bat
+   build_exe.bat
+   ```
+
+The standalone file will be created at `dist\LittleStar.exe`. You can also build it directly with:
+
+```bash
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name LittleStar main.py
+```
+
+Build the executable on Windows; PyInstaller does not cross-compile Windows executables from other operating systems.
+
 ## Controls
 
 - Move: **A / D** or **Left / Right**
