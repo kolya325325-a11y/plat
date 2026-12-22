@@ -7,10 +7,18 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 
 from platformer.audio import AudioManager
-from platformer.entities import Coin, Enemy, Player, Projectile, ShootingEnemy
+from platformer.entities import Coin, Enemy, Platform, Player, Projectile, ShootingEnemy
 from platformer.game import Game
 from platformer.level import Level
 from platformer.level_data import LEVELS
+
+
+class PressedKeys:
+    def __init__(self, *keys: int) -> None:
+        self.keys = set(keys)
+
+    def __getitem__(self, key: int) -> bool:
+        return key in self.keys
 
 
 class PlatformerTests(unittest.TestCase):
@@ -61,6 +69,34 @@ class PlatformerTests(unittest.TestCase):
         self.assertTrue(player.on_ground)
         self.assertEqual(player.rect.bottom, platform.rect.top)
         self.assertEqual(player.last_safe_position, (player.x, player.y))
+
+    def test_player_can_jump_just_after_leaving_a_platform(self):
+        platform = Platform((0, 100, 100, 20))
+        player = Player(65, 56)
+        player.on_ground = True
+        move_right = PressedKeys(pygame.K_RIGHT)
+
+        for _ in range(12):
+            player.update(move_right, [platform], 1 / 60)
+            if not player.on_ground:
+                break
+
+        self.assertFalse(player.on_ground)
+        self.assertGreater(player.coyote_timer, 0)
+
+        player.update(PressedKeys(pygame.K_SPACE), [platform], 1 / 60)
+
+        self.assertLess(player.vy, 0)
+        self.assertEqual(player.coyote_timer, 0)
+
+    def test_coyote_time_expires_while_airborne(self):
+        player = Player(200, 100)
+        player.coyote_timer = 0.01
+
+        player.update(PressedKeys(pygame.K_SPACE), [], 1 / 60)
+
+        self.assertGreater(player.vy, 0)
+        self.assertEqual(player.coyote_timer, 0)
 
     def test_level_restarts_only_after_three_hits(self):
         game = Game()

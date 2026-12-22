@@ -3,5 +3,6 @@ SCREEN_HEIGHT = 540
 FPS = 60
 TILE = 32
 GRAVITY = 0.62
+COYOTE_TIME = 0.12
 
 Color = tuple[int, int, int]

@@ -23,6 +23,8 @@ Music and sound effects are synthesized at startup, so no audio assets are requi
 
 The player has three health points. Hits cause brief knockback and invulnerability; falling returns the player to the last safe platform. The current level restarts with full health only after all three points are lost.
 
+Jumping has a short 120 ms coyote-time window after leaving a platform, so a slightly late jump input still works.
+
 ## Project structure
 
 - `main.py` — application entry point

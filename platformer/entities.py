@@ -2,7 +2,7 @@ import math
 
 import pygame
 
-from platformer.config import FPS, GRAVITY, SCREEN_HEIGHT, SCREEN_WIDTH, TILE
+from platformer.config import COYOTE_TIME, FPS, GRAVITY, SCREEN_HEIGHT, SCREEN_WIDTH, TILE
 
 
 class Platform:
@@ -209,6 +209,7 @@ class Player:
         self.invulnerability_time = 0.0
         self.knockback_velocity = 0.0
         self.knockback_time = 0.0
+        self.coyote_timer = 0.0
 
     def reset(self) -> None:
         self.x, self.y = map(float, self.spawn)
@@ -219,6 +220,7 @@ class Player:
         self.invulnerability_time = 0.0
         self.knockback_velocity = 0.0
         self.knockback_time = 0.0
+        self.coyote_timer = 0.0
 
     @property
     def is_invulnerable(self) -> bool:
@@ -230,6 +232,7 @@ class Player:
         self.knockback_time = 0.18
         self.vy = -8.5
         self.on_ground = False
+        self.coyote_timer = 0.0
 
     def respawn_at_safe_position(self) -> None:
         self.x, self.y = self.last_safe_position
@@ -239,18 +242,25 @@ class Player:
         self.invulnerability_time = 1.2
         self.knockback_velocity = 0.0
         self.knockback_time = 0.0
+        self.coyote_timer = 0.0
         self.previous_bottom = self.rect.bottom
 
     def update(self, keys: pygame.key.ScancodeWrapper, platforms: list[Platform], dt: float) -> None:
         self.previous_bottom = self.rect.bottom
         self.invulnerability_time = max(0.0, self.invulnerability_time - dt)
         self.knockback_time = max(0.0, self.knockback_time - dt)
+        if self.on_ground:
+            self.coyote_timer = COYOTE_TIME
+        else:
+            self.coyote_timer = max(0.0, self.coyote_timer - dt)
         horizontal = int(keys[pygame.K_RIGHT] or keys[pygame.K_d]) - int(keys[pygame.K_LEFT] or keys[pygame.K_a])
         self.vx = horizontal * 4.2
         horizontal_velocity = self.knockback_velocity if self.knockback_time > 0 else self.vx
-        if (keys[pygame.K_SPACE] or keys[pygame.K_UP] or keys[pygame.K_w]) and self.on_ground:
+        jump_pressed = keys[pygame.K_SPACE] or keys[pygame.K_UP] or keys[pygame.K_w]
+        if jump_pressed and (self.on_ground or self.coyote_timer > 0):
             self.vy = -13.4
             self.on_ground = False
+            self.coyote_timer = 0.0
 
         self.x += horizontal_velocity * dt * FPS
         self.rect.x = round(self.x)
