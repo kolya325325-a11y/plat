@@ -18,3 +18,13 @@ python main.py
 - Start / play again: **Enter**
 
 All visuals are drawn at runtime; no image, sound, or font assets are required.
+
+## Project structure
+
+- `main.py` — application entry point
+- `platformer/game.py` — game loop, states, input, HUD, and scene transitions
+- `platformer/entities.py` — player, enemies, coins, and platforms
+- `platformer/level.py` — level objects and goal flag
+- `platformer/level_data.py` — immutable definitions for the three worlds
+- `platformer/background.py` — sky, clouds, and parallax hills
+- `platformer/config.py` — shared display and physics settings

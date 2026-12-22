@@ -1,0 +1,164 @@
+import math
+
+import pygame
+
+from platformer.config import FPS, GRAVITY, SCREEN_WIDTH, TILE
+
+
+class Platform:
+    def __init__(self, rect: tuple[int, int, int, int]) -> None:
+        self.rect = pygame.Rect(rect)
+
+    def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        rect = self.rect.move(-round(camera_x), 0)
+        if rect.right < 0 or rect.left > SCREEN_WIDTH:
+            return
+        pygame.draw.rect(surface, (116, 75, 53), rect, border_radius=5)
+        pygame.draw.rect(surface, (100, 184, 93), (rect.x, rect.y, rect.w, 9), border_radius=5)
+        pygame.draw.rect(surface, (68, 147, 87), (rect.x, rect.y + 6, rect.w, 5))
+        for x in range(rect.x + 10, rect.right - 5, TILE):
+            pygame.draw.circle(surface, (137, 94, 63), (x, rect.y + 22), 3)
+            pygame.draw.line(surface, (91, 66, 58), (x + 8, rect.y + 34), (x + 16, rect.y + 34), 2)
+
+
+class Coin:
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+        self.collected = False
+        self.phase = (x % 13) * 0.45
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(self.x - 11, self.y - 15, 22, 30)
+
+    def update(self, dt: float) -> None:
+        self.phase += dt * 5
+
+    def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        if self.collected:
+            return
+        x = round(self.x - camera_x)
+        if x < -30 or x > SCREEN_WIDTH + 30:
+            return
+        width = max(5, round(17 * abs(math.cos(self.phase))))
+        y = self.y + round(math.sin(self.phase * 1.7) * 3)
+        pygame.draw.ellipse(surface, (184, 110, 31), (x - width // 2, y - 15, width, 30))
+        pygame.draw.ellipse(surface, (255, 208, 65), (x - width // 2 + 2, y - 13, max(2, width - 4), 25))
+        pygame.draw.ellipse(surface, (255, 240, 164), (x - max(1, width // 5), y - 10, max(2, width // 4), 6))
+
+
+class Enemy:
+    def __init__(self, x: int, y: int, left: int, right: int) -> None:
+        self.start_x = float(x)
+        self.x = float(x)
+        self.y = y
+        self.left = left
+        self.right = right
+        self.direction = 1
+        self.speed = 1.25
+        self.alive = True
+        self.bob = 0.0
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(round(self.x), self.y, 34, 30)
+
+    def update(self, dt: float) -> None:
+        if not self.alive:
+            return
+        self.x += self.direction * self.speed * dt * FPS
+        if self.x < self.left or self.x + 34 > self.right:
+            self.direction *= -1
+            self.x = max(self.left, min(self.x, self.right - 34))
+        self.bob += dt * 8
+
+    def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        if not self.alive:
+            return
+        x = round(self.x - camera_x)
+        if x < -50 or x > SCREEN_WIDTH + 50:
+            return
+        y = self.y + round(abs(math.sin(self.bob)) * 2)
+        pygame.draw.ellipse(surface, (112, 57, 80), (x, y + 3, 34, 26))
+        pygame.draw.ellipse(surface, (207, 91, 106), (x + 2, y, 30, 24))
+        eye_x = x + (22 if self.direction > 0 else 7)
+        pygame.draw.ellipse(surface, (255, 248, 218), (eye_x, y + 7, 7, 9))
+        pygame.draw.circle(surface, (42, 45, 67), (eye_x + (4 if self.direction > 0 else 2), y + 11), 2)
+        pygame.draw.line(surface, (112, 57, 80), (x + 8, y + 27), (x + 5, y + 30), 3)
+        pygame.draw.line(surface, (112, 57, 80), (x + 25, y + 27), (x + 29, y + 30), 3)
+
+
+class Player:
+    WIDTH = 34
+    HEIGHT = 44
+
+    def __init__(self, x: int, y: int) -> None:
+        self.spawn = (x, y)
+        self.x = float(x)
+        self.y = float(y)
+        self.vx = 0.0
+        self.vy = 0.0
+        self.rect = pygame.Rect(x, y, self.WIDTH, self.HEIGHT)
+        self.on_ground = False
+        self.facing = 1
+        self.anim_time = 0.0
+        self.previous_bottom = self.rect.bottom
+
+    def reset(self) -> None:
+        self.x, self.y = map(float, self.spawn)
+        self.vx = self.vy = 0.0
+        self.rect.topleft = self.spawn
+        self.on_ground = False
+
+    def update(self, keys: pygame.key.ScancodeWrapper, platforms: list[Platform], dt: float) -> None:
+        self.previous_bottom = self.rect.bottom
+        horizontal = int(keys[pygame.K_RIGHT] or keys[pygame.K_d]) - int(keys[pygame.K_LEFT] or keys[pygame.K_a])
+        self.vx = horizontal * 4.2
+        if (keys[pygame.K_SPACE] or keys[pygame.K_UP] or keys[pygame.K_w]) and self.on_ground:
+            self.vy = -13.4
+            self.on_ground = False
+
+        self.x += self.vx * dt * FPS
+        self.rect.x = round(self.x)
+        for platform in platforms:
+            if self.rect.colliderect(platform.rect):
+                if self.vx > 0:
+                    self.rect.right = platform.rect.left
+                elif self.vx < 0:
+                    self.rect.left = platform.rect.right
+                self.x = float(self.rect.x)
+
+        self.vy = min(self.vy + GRAVITY * dt * FPS, 16)
+        self.y += self.vy * dt * FPS
+        self.rect.y = round(self.y)
+        self.on_ground = False
+        for platform in platforms:
+            if self.rect.colliderect(platform.rect):
+                if self.vy > 0:
+                    self.rect.bottom = platform.rect.top
+                    self.on_ground = True
+                elif self.vy < 0:
+                    self.rect.top = platform.rect.bottom
+                self.y = float(self.rect.y)
+                self.vy = 0.0
+
+        if horizontal:
+            self.anim_time += dt * 13
+
+    def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        x = self.rect.x - round(camera_x)
+        y = self.rect.y
+        step = round(math.sin(self.anim_time) * 3) if self.on_ground and abs(self.vx) > 0 else 0
+        pygame.draw.ellipse(surface, (52, 65, 93), (x + 3, y + 38, 29, 7))
+        pygame.draw.rect(surface, (48, 63, 105), (x + 5, y + 26 + step, 11, 15), border_radius=4)
+        pygame.draw.rect(surface, (48, 63, 105), (x + 19, y + 26 - step, 11, 15), border_radius=4)
+        pygame.draw.rect(surface, (48, 63, 105), (x + 3, y + 38 + step, 14, 6), border_radius=3)
+        pygame.draw.rect(surface, (48, 63, 105), (x + 17, y + 38 - step, 14, 6), border_radius=3)
+        pygame.draw.rect(surface, (240, 103, 76), (x + 3, y + 16, 29, 18), border_radius=7)
+        pygame.draw.polygon(surface, (255, 192, 92), ((x + 5, y + 22), (x - self.facing * 13, y + 27), (x + 7, y + 29)))
+        pygame.draw.circle(surface, (255, 218, 177), (x + 18, y + 12), 12)
+        pygame.draw.arc(surface, (104, 64, 70), (x + 6, y, 24, 17), math.pi, math.tau, 5)
+        eye_x = x + (23 if self.facing > 0 else 10)
+        pygame.draw.ellipse(surface, (255, 255, 245), (eye_x, y + 8, 5, 7))
+        pygame.draw.circle(surface, (44, 55, 82), (eye_x + (3 if self.facing > 0 else 2), y + 12), 2)

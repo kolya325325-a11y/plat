@@ -5,7 +5,9 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
 
-from main import LEVELS, Coin, Enemy, Level, Player
+from platformer.entities import Coin, Enemy, Player
+from platformer.level import Level
+from platformer.level_data import LEVELS
 
 
 class PlatformerTests(unittest.TestCase):
