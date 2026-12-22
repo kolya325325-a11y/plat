@@ -15,6 +15,7 @@ class LevelSpec:
     coins: tuple[tuple[int, int], ...]
     enemies: tuple[tuple[int, int, int, int], ...]
     goal_x: int
+    shooters: tuple[tuple[int, int], ...] = ()
 
 
 LEVELS = (
@@ -41,6 +42,7 @@ LEVELS = (
         ),
         ((730, 430, 810, 450), (1450, 430, 1630, 450), (1870, 430, 2040, 450)),
         2145,
+        shooters=((1000, 428), (1550, 428)),
     ),
     LevelSpec(
         "Cloudtop Crossing",
@@ -67,6 +69,7 @@ LEVELS = (
         ),
         ((570, 430, 690, 450), (1100, 430, 1230, 450), (1620, 430, 1740, 450), (2120, 430, 2250, 450)),
         2440,
+        shooters=((880, 428), (1900, 428)),
     ),
     LevelSpec(
         "The Ember Run",
@@ -94,5 +97,6 @@ LEVELS = (
         ),
         ((560, 430, 690, 450), (1090, 430, 1220, 450), (1620, 430, 1750, 450), (2150, 430, 2300, 450)),
         2615,
+        shooters=((850, 428), (1930, 428)),
     ),
 )

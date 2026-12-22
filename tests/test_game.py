@@ -7,7 +7,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 
 from platformer.audio import AudioManager
-from platformer.entities import Coin, Enemy, Player
+from platformer.entities import Coin, Enemy, Player, Projectile, ShootingEnemy
+from platformer.game import Game
 from platformer.level import Level
 from platformer.level_data import LEVELS
 
@@ -30,6 +31,7 @@ class PlatformerTests(unittest.TestCase):
             self.assertTrue(level.platforms)
             self.assertTrue(level.coins)
             self.assertTrue(level.enemies)
+            self.assertTrue(level.shooters)
 
     def test_collected_coins_persist_when_enemies_reset(self):
         level = Level(LEVELS[0])
@@ -37,12 +39,16 @@ class PlatformerTests(unittest.TestCase):
         level.coins[0].collected = True
         level.enemies[0].alive = False
         level.enemies[0].x += 25
+        level.shooters[0].alive = False
+        level.shooters[0].projectiles.append(Projectile(10, 10, (20, 20)))
 
         level.reset_enemies()
 
         self.assertTrue(level.coins[0].collected)
         self.assertTrue(level.enemies[0].alive)
         self.assertEqual(level.enemies[0].x, original_enemy_x)
+        self.assertTrue(all(shooter.alive for shooter in level.shooters))
+        self.assertTrue(all(not shooter.projectiles for shooter in level.shooters))
 
     def test_player_lands_on_platform(self):
         platform = Level(LEVELS[0]).platforms[0]
@@ -59,11 +65,41 @@ class PlatformerTests(unittest.TestCase):
         self.assertEqual(Coin(50, 60).rect.center, (50, 60))
         self.assertEqual(Enemy(10, 20, 0, 100).rect.size, (34, 30))
 
+    def test_shooter_aims_and_fires_projectiles(self):
+        shooter = ShootingEnemy(100, 100)
+        shooter.cooldown = 0
+
+        fired = shooter.update(1 / 60, (300, 200), 1000)
+
+        self.assertTrue(fired)
+        self.assertEqual(len(shooter.projectiles), 1)
+        self.assertGreater(shooter.projectiles[0].vx, 0)
+        self.assertGreater(shooter.projectiles[0].vy, 0)
+
+    def test_stomped_turret_stays_destroyed_while_player_bounces(self):
+        game = Game()
+        try:
+            game.start()
+            shooter = game.level.shooters[0]
+            shooter.alive = False
+            game.player.x = float(shooter.x)
+            game.player.y = float(shooter.y - Player.HEIGHT)
+            game.player.rect.topleft = (shooter.x, shooter.y - Player.HEIGHT)
+            game.player.on_ground = True
+            game.player.vy = -8.5
+
+            game._update(1 / 60)
+
+            self.assertFalse(shooter.alive)
+            self.assertNotEqual(game.player.rect.topleft, game.player.spawn)
+        finally:
+            game.audio.stop()
+
     def test_audio_manager_generates_music_and_can_mute(self):
         audio = AudioManager()
         self.assertTrue(audio.available)
         self.assertGreater(audio.music.get_length(), 5)
-        self.assertEqual(set(audio.effects), {"jump", "coin", "stomp", "hurt", "level", "victory"})
+        self.assertEqual(set(audio.effects), {"jump", "coin", "stomp", "hurt", "shoot", "level", "victory"})
 
         audio.toggle_mute()
         self.assertTrue(audio.muted)

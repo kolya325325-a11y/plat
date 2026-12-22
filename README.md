@@ -1,6 +1,6 @@
 # Little Star
 
-An asset-free 2D platform game written in Python with Pygame. Explore three hand-built worlds, collect coins, bounce on roaming creatures, and reach each flag to continue.
+An asset-free 2D platform game written in Python with Pygame. Explore three hand-built worlds, collect coins, bounce on roaming creatures, dodge turret shots, and reach each flag to continue.
 
 ## Run
 
@@ -25,7 +25,7 @@ Music and sound effects are synthesized at startup, so no audio assets are requi
 
 - `main.py` — application entry point
 - `platformer/game.py` — game loop, states, input, HUD, and scene transitions
-- `platformer/entities.py` — player, enemies, coins, and platforms
+- `platformer/entities.py` — player, walkers, shooting turrets, projectiles, coins, and platforms
 - `platformer/level.py` — level objects and goal flag
 - `platformer/level_data.py` — immutable definitions for the three worlds
 - `platformer/background.py` — sky, clouds, and parallax hills

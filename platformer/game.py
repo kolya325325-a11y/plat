@@ -62,6 +62,7 @@ class Game:
                 coin.collected = True
                 self.score += 1
                 self.audio.play("coin")
+        respawned = False
         for enemy in self.level.enemies:
             enemy.update(dt)
             if enemy.alive and self.player.rect.colliderect(enemy.rect):
@@ -70,20 +71,45 @@ class Game:
                     self.player.vy = -8.5
                     self.audio.play("stomp")
                 else:
-                    self.player.reset()
-                    self.level.reset_enemies()
-                    self.camera_x = 0.0
-                    self.audio.play("hurt")
+                    self._respawn_player()
+                    respawned = True
                     break
-        if self.player.rect.top > SCREEN_HEIGHT + 100:
-            self.player.reset()
-            self.level.reset_enemies()
-            self.camera_x = 0.0
-            self.audio.play("hurt")
-        if self.player.rect.colliderect(self.level.goal):
+
+        if not respawned:
+            for shooter in self.level.shooters:
+                if shooter.update(dt, self.player.rect.center, self.level.spec.width):
+                    self.audio.play("shoot")
+                if shooter.alive and self.player.rect.colliderect(shooter.rect):
+                    if self.player.vy > 0 and self.player.previous_bottom <= shooter.rect.top + 12:
+                        shooter.alive = False
+                        shooter.projectiles.clear()
+                        self.player.vy = -8.5
+                        self.audio.play("stomp")
+                    else:
+                        self._respawn_player()
+                        respawned = True
+                        break
+                if shooter.alive and any(
+                    self.player.rect.colliderect(projectile.rect)
+                    for projectile in shooter.projectiles
+                ):
+                    self._respawn_player()
+                    respawned = True
+                    break
+
+        if not respawned and self.player.rect.top > SCREEN_HEIGHT + 100:
+            self._respawn_player()
+            respawned = True
+        if not respawned and self.player.rect.colliderect(self.level.goal):
             self._next_level()
         target_camera = self.player.rect.centerx - SCREEN_WIDTH * 0.42
         self.camera_x = max(0.0, min(target_camera, self.level.spec.width - SCREEN_WIDTH))
+
+    def _respawn_player(self) -> None:
+        self.player.reset()
+        self.level.reset_enemies()
+        self.camera_x = 0.0
+        self.audio.play("hurt")
 
     def _draw(self) -> None:
         self.level.background.draw(self.screen, self.camera_x, self.elapsed)
@@ -94,6 +120,8 @@ class Game:
             coin.draw(self.screen, self.camera_x)
         for enemy in self.level.enemies:
             enemy.draw(self.screen, self.camera_x)
+        for shooter in self.level.shooters:
+            shooter.draw(self.screen, self.camera_x)
         self.player.draw(self.screen, self.camera_x)
         self._draw_hud()
         if self.state == "menu":

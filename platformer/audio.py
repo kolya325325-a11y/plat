@@ -38,6 +38,7 @@ class AudioManager:
             "coin": self._create_effect(((880, 0.0, 0.08), (1175, 0.065, 0.12))),
             "stomp": self._create_effect(((392, 0.0, 0.07), (587, 0.055, 0.11))),
             "hurt": self._create_effect(((260, 0.0, 0.1), (185, 0.075, 0.16))),
+            "shoot": self._create_effect(((740, 0.0, 0.045), (420, 0.025, 0.09))),
             "level": self._create_effect((
                 (523, 0.0, 0.12), (659, 0.11, 0.12),
                 (784, 0.22, 0.12), (1047, 0.33, 0.22),

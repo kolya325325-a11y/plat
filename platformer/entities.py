@@ -2,7 +2,7 @@ import math
 
 import pygame
 
-from platformer.config import FPS, GRAVITY, SCREEN_WIDTH, TILE
+from platformer.config import FPS, GRAVITY, SCREEN_HEIGHT, SCREEN_WIDTH, TILE
 
 
 class Platform:
@@ -87,6 +87,107 @@ class Enemy:
         pygame.draw.circle(surface, (42, 45, 67), (eye_x + (4 if self.direction > 0 else 2), y + 11), 2)
         pygame.draw.line(surface, (112, 57, 80), (x + 8, y + 27), (x + 5, y + 30), 3)
         pygame.draw.line(surface, (112, 57, 80), (x + 25, y + 27), (x + 29, y + 30), 3)
+
+
+class Projectile:
+    SPEED = 4.8
+
+    def __init__(self, x: float, y: float, target: tuple[int, int]) -> None:
+        self.x = x
+        self.y = y
+        dx = target[0] - x
+        dy = target[1] - y
+        distance = max(1.0, math.hypot(dx, dy))
+        self.vx = dx / distance * self.SPEED
+        self.vy = dy / distance * self.SPEED
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(round(self.x - 6), round(self.y - 5), 12, 10)
+
+    def update(self, dt: float, world_width: int) -> bool:
+        self.x += self.vx * dt * FPS
+        self.y += self.vy * dt * FPS
+        return -20 <= self.x <= world_width + 20 and -40 <= self.y <= SCREEN_HEIGHT + 40
+
+    def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        center = (round(self.x - camera_x), round(self.y))
+        trail = (round(center[0] - self.vx * 4), round(center[1] - self.vy * 4))
+        pygame.draw.line(surface, (255, 129, 76), trail, center, 6)
+        pygame.draw.circle(surface, (255, 236, 153), center, 4)
+
+
+class ShootingEnemy:
+    WIDTH = 40
+    HEIGHT = 38
+    RANGE = 620
+    FIRE_INTERVAL = 1.7
+
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+        self.alive = True
+        self.cooldown = 0.7
+        self.flash = 0.0
+        self.aim = (1.0, 0.0)
+        self.projectiles: list[Projectile] = []
+
+    @property
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(self.x, self.y, self.WIDTH, self.HEIGHT)
+
+    def update(self, dt: float, target: tuple[int, int], world_width: int) -> bool:
+        if not self.alive:
+            return False
+        dx = target[0] - self.rect.centerx
+        dy = target[1] - self.rect.centery
+        distance = max(1.0, math.hypot(dx, dy))
+        self.aim = (dx / distance, dy / distance)
+        self.cooldown -= dt
+        self.flash = max(0.0, self.flash - dt)
+
+        fired = distance <= self.RANGE and self.cooldown <= 0
+        if fired:
+            muzzle = (
+                self.rect.centerx + round(self.aim[0] * 22),
+                self.rect.centery + round(self.aim[1] * 22),
+            )
+            self.projectiles.append(Projectile(*muzzle, target))
+            self.cooldown = self.FIRE_INTERVAL
+            self.flash = 0.12
+
+        self.projectiles = [
+            projectile
+            for projectile in self.projectiles
+            if projectile.update(dt, world_width)
+        ]
+        return fired
+
+    def reset(self) -> None:
+        self.alive = True
+        self.cooldown = 0.7
+        self.flash = 0.0
+        self.projectiles.clear()
+
+    def draw(self, surface: pygame.Surface, camera_x: float) -> None:
+        if not self.alive:
+            return
+        for projectile in self.projectiles:
+            projectile.draw(surface, camera_x)
+
+        x = self.x - round(camera_x)
+        center = (x + self.WIDTH // 2, self.y + self.HEIGHT // 2)
+        muzzle = (
+            center[0] + round(self.aim[0] * 24),
+            center[1] + round(self.aim[1] * 24),
+        )
+        barrel_color = (255, 177, 101) if self.flash > 0 else (72, 75, 106)
+        pygame.draw.line(surface, (49, 54, 82), center, muzzle, 11)
+        pygame.draw.line(surface, barrel_color, center, muzzle, 6)
+        pygame.draw.ellipse(surface, (79, 92, 139), (x, self.y + 5, self.WIDTH, self.HEIGHT - 5))
+        pygame.draw.ellipse(surface, (117, 137, 190), (x + 4, self.y + 3, self.WIDTH - 8, 27))
+        pygame.draw.circle(surface, (255, 224, 155), (center[0], center[1] - 1), 7)
+        pygame.draw.circle(surface, (47, 57, 91), (center[0] + round(self.aim[0] * 3), center[1] - 1), 3)
 
 
 class Player:
