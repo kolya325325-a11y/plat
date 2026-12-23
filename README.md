@@ -2,7 +2,22 @@
 
 An asset-free 2D platform game written in Python with Pygame. Explore four hand-built worlds, collect coins, bounce on roaming creatures, dodge turret shots, and defeat the spider boss in the final arena.
 
-## Run
+## Set up
+
+Create and activate a virtual environment from the project folder:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+On macOS or Linux, activate it with:
+
+```bash
+source .venv/bin/activate
+```
+
+Install the game dependencies and start the game:
 
 ```bash
 python -m pip install -r requirements.txt
@@ -11,7 +26,7 @@ python main.py
 
 ## Build a Windows executable
 
-Build on Windows using Python 3.10 or newer. The generated executable includes Python, Pygame, and the game, so Python does not need to be installed on the computer that runs it.
+Build on Windows using Python 3.10 or newer, with the project virtual environment activated. The generated executable includes Python, Pygame, and the game, so Python does not need to be installed on the computer that runs it.
 
 1. Open Command Prompt or PowerShell in the project folder.
 2. Install the build dependencies:
